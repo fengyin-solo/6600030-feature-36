@@ -1,7 +1,34 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useFEAStore } from '../store/fea';
+import { getColormapGradientStops, type ColormapName } from '../utils/fea-solver';
 
 const store = useFEAStore();
+
+function colormapPreviewBg(name: ColormapName): string {
+  const stops = getColormapGradientStops(name);
+  return `linear-gradient(to right, ${stops.map(([t, c]) => `${c} ${(t * 100).toFixed(1)}%`).join(', ')})`;
+}
+
+const groupedColormaps = computed(() => {
+  const groups: Record<string, typeof store.colormapMetadata> = {
+    perceptual: [],
+    diverging: [],
+    monochrome: [],
+    default: [],
+  };
+  for (const m of store.colormapMetadata) {
+    groups[m.category].push(m);
+  }
+  return groups;
+});
+
+const categoryLabels: Record<string, string> = {
+  default: '经典',
+  perceptual: '感知均匀（色弱友好）',
+  diverging: '发散色图',
+  monochrome: '单色（全色盲安全）',
+};
 </script>
 
 <template>
@@ -95,6 +122,57 @@ const store = useFEAStore();
             轴力
           </div>
         </label>
+      </div>
+    </div>
+
+    <!-- Colormap scheme -->
+    <div>
+      <div class="text-xs text-slate-400 mb-1 flex items-center justify-between">
+        <span>配色方案</span>
+        <span class="text-[10px] text-emerald-400">♿ 标记为色弱友好</span>
+      </div>
+      <div class="space-y-2">
+        <template v-for="(maps, cat) in groupedColormaps" :key="cat">
+          <div v-if="maps.length > 0" class="space-y-1">
+            <div class="text-[10px] text-slate-500 font-medium">{{ categoryLabels[cat] }}</div>
+            <div class="space-y-1">
+              <label
+                v-for="meta in maps"
+                :key="meta.name"
+                class="cursor-pointer block"
+              >
+                <input
+                  type="radio"
+                  :value="meta.name"
+                  v-model="store.colormapName"
+                  class="hidden peer"
+                  @change="store.setColormap(meta.name)"
+                />
+                <div
+                  class="rounded p-1.5 border transition bg-slate-900 text-slate-400 border-slate-700 hover:border-slate-600 peer-checked:bg-slate-700 peer-checked:border-emerald-500 peer-checked:text-white"
+                >
+                  <div class="flex items-center justify-between mb-1">
+                    <div class="flex items-center gap-1.5">
+                      <span class="text-[11px] font-medium">{{ meta.label }}</span>
+                      <span
+                        v-if="meta.colorblindFriendly"
+                        class="text-[9px] bg-emerald-900/60 text-emerald-300 px-1 rounded"
+                        title="色弱友好"
+                      >♿</span>
+                    </div>
+                  </div>
+                  <div
+                    class="h-2.5 rounded-sm w-full"
+                    :style="{ background: colormapPreviewBg(meta.name) }"
+                  ></div>
+                  <div class="text-[9px] text-slate-500 mt-0.5 peer-checked:text-slate-300">
+                    {{ meta.description }}
+                  </div>
+                </div>
+              </label>
+            </div>
+          </div>
+        </template>
       </div>
     </div>
 

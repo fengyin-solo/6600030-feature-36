@@ -349,22 +349,180 @@ export const presetSimpleFrame = (): FEAModel => {
   return model;
 };
 
-// ─── Jet Colormap ───────────────────────────────────────────────────────────
-export function jetColormap(value: number, min: number, max: number): string {
-  const t = max === min ? 0.5 : Math.max(0, Math.min(1, (value - min) / (max - min)));
+// ─── Colormap Types ─────────────────────────────────────────────────────────
+export type ColormapName = 'jet' | 'viridis' | 'plasma' | 'inferno' | 'cividis' | 'coolwarm' | 'bluescale';
 
-  let r: number, g: number, b: number;
-  if (t < 0.125) {
-    r = 0; g = 0; b = 0.5 + t * 4;
-  } else if (t < 0.375) {
-    r = 0; g = (t - 0.125) * 4; b = 1;
-  } else if (t < 0.625) {
-    r = (t - 0.375) * 4; g = 1; b = 1 - (t - 0.375) * 4;
-  } else if (t < 0.875) {
-    r = 1; g = 1 - (t - 0.625) * 4; b = 0;
-  } else {
-    r = 1 - (t - 0.875) * 4; g = 0; b = 0;
+interface ColormapMeta {
+  name: ColormapName;
+  label: string;
+  description: string;
+  colorblindFriendly: boolean;
+  category: 'default' | 'perceptual' | 'diverging' | 'monochrome';
+}
+
+export const COLORMAP_METADATA: ColormapMeta[] = [
+  { name: 'jet',      label: 'Jet 经典',      description: '蓝青→绿→黄红，传统科学配色',         colorblindFriendly: false, category: 'default' },
+  { name: 'viridis',  label: 'Viridis',      description: '感知均匀，色弱友好（推荐）',         colorblindFriendly: true,  category: 'perceptual' },
+  { name: 'plasma',   label: 'Plasma',       description: '紫→粉→橙黄，高对比度感知均匀',       colorblindFriendly: true,  category: 'perceptual' },
+  { name: 'inferno',  label: 'Inferno',      description: '黑→紫红→黄，深色背景突出',           colorblindFriendly: true,  category: 'perceptual' },
+  { name: 'cividis',  label: 'Cividis 色盲', description: '专为红绿色弱设计，蓝紫→金黄',         colorblindFriendly: true,  category: 'perceptual' },
+  { name: 'coolwarm', label: 'CoolWarm 发散',description: '蓝→白→红，适合正负值对比发散',       colorblindFriendly: false, category: 'diverging' },
+  { name: 'bluescale',label: 'Blue 单色',    description: '深蓝→浅蓝，100% 色盲安全',            colorblindFriendly: true,  category: 'monochrome' },
+];
+
+type RGB = [number, number, number];
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+function lerpRGB(c1: RGB, c2: RGB, t: number): RGB {
+  return [lerp(c1[0], c2[0], t), lerp(c1[1], c2[1], t), lerp(c1[2], c2[2], t)];
+}
+
+function sampleLUT(stops: Array<[number, RGB]>, t: number): RGB {
+  if (t <= stops[0][0]) return stops[0][1];
+  if (t >= stops[stops.length - 1][0]) return stops[stops.length - 1][1];
+  for (let i = 0; i < stops.length - 1; i++) {
+    const [t1, c1] = stops[i];
+    const [t2, c2] = stops[i + 1];
+    if (t >= t1 && t <= t2) {
+      const k = (t - t1) / (t2 - t1);
+      return lerpRGB(c1, c2, k);
+    }
   }
+  return stops[stops.length - 1][1];
+}
 
-  return `rgb(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)})`;
+function rgbStr(c: RGB): string {
+  return `rgb(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])})`;
+}
+
+function hexToRgb(hex: string): RGB {
+  const h = hex.replace('#', '');
+  return [
+    parseInt(h.substring(0, 2), 16),
+    parseInt(h.substring(2, 4), 16),
+    parseInt(h.substring(4, 6), 16),
+  ];
+}
+
+// ─── Colormap LUTs (stop position [0-1], RGB) ───────────────────────────────
+// Reference: matplotlib colormap sampled control points
+const JET_STOPS: Array<[number, RGB]> = [
+  [0.000, hexToRgb('#000080')],
+  [0.125, hexToRgb('#0000FF')],
+  [0.250, hexToRgb('#0080FF')],
+  [0.375, hexToRgb('#00FFFF')],
+  [0.500, hexToRgb('#00FF80')],
+  [0.625, hexToRgb('#80FF00')],
+  [0.750, hexToRgb('#FFFF00')],
+  [0.875, hexToRgb('#FF8000')],
+  [1.000, hexToRgb('#800000')],
+];
+
+const VIRIDIS_STOPS: Array<[number, RGB]> = [
+  [0.000, hexToRgb('#440154')],
+  [0.100, hexToRgb('#482878')],
+  [0.200, hexToRgb('#3E4A89')],
+  [0.300, hexToRgb('#31688E')],
+  [0.400, hexToRgb('#26838F')],
+  [0.500, hexToRgb('#1F9D89')],
+  [0.600, hexToRgb('#35B779')],
+  [0.700, hexToRgb('#6CCE59')],
+  [0.800, hexToRgb('#B4DD2C')],
+  [0.900, hexToRgb('#E6E51B')],
+  [1.000, hexToRgb('#FDE725')],
+];
+
+const PLASMA_STOPS: Array<[number, RGB]> = [
+  [0.000, hexToRgb('#0D0887')],
+  [0.100, hexToRgb('#3A0484')],
+  [0.200, hexToRgb('#5E0382')],
+  [0.300, hexToRgb('#7F0A81')],
+  [0.400, hexToRgb('#9E1980')],
+  [0.500, hexToRgb('#BC2A7E')],
+  [0.600, hexToRgb('#D83C74')],
+  [0.700, hexToRgb('#EF565B')],
+  [0.800, hexToRgb('#FB7946')],
+  [0.900, hexToRgb('#FFA02A')],
+  [1.000, hexToRgb('#F9D20C')],
+];
+
+const INFERNO_STOPS: Array<[number, RGB]> = [
+  [0.000, hexToRgb('#000004')],
+  [0.100, hexToRgb('#160B36')],
+  [0.200, hexToRgb('#3B0F6F')],
+  [0.300, hexToRgb('#641A80')],
+  [0.400, hexToRgb('#8C2980')],
+  [0.500, hexToRgb('#B53679')],
+  [0.600, hexToRgb('#DB446A')],
+  [0.700, hexToRgb('#F66150')],
+  [0.800, hexToRgb('#FE8933')],
+  [0.900, hexToRgb('#FBB41A')],
+  [1.000, hexToRgb('#F0F921')],
+];
+
+const CIVIDIS_STOPS: Array<[number, RGB]> = [
+  [0.000, hexToRgb('#00204C')],
+  [0.100, hexToRgb('#002B68')],
+  [0.200, hexToRgb('#1D3D79')],
+  [0.300, hexToRgb('#3D4D7D')],
+  [0.400, hexToRgb('#585C7E')],
+  [0.500, hexToRgb('#6F6C7F')],
+  [0.600, hexToRgb('#867D80')],
+  [0.700, hexToRgb('#9F8F7C')],
+  [0.800, hexToRgb('#BBA171')],
+  [0.900, hexToRgb('#D8B460')],
+  [1.000, hexToRgb('#F6C844')],
+];
+
+const COOLWARM_STOPS: Array<[number, RGB]> = [
+  [0.000, hexToRgb('#3B4CC0')],
+  [0.125, hexToRgb('#5E7CE0')],
+  [0.250, hexToRgb('#87A8F2')],
+  [0.375, hexToRgb('#B7CFF5')],
+  [0.500, hexToRgb('#F5F5F5')],
+  [0.625, hexToRgb('#F6C6AF')],
+  [0.750, hexToRgb('#E88A6D')],
+  [0.875, hexToRgb('#C75841')],
+  [1.000, hexToRgb('#B40426')],
+];
+
+const BLUESCALE_STOPS: Array<[number, RGB]> = [
+  [0.000, hexToRgb('#081E3F')],
+  [0.125, hexToRgb('#0C2A5A')],
+  [0.250, hexToRgb('#113C78')],
+  [0.375, hexToRgb('#174E97')],
+  [0.500, hexToRgb('#1E60B5')],
+  [0.625, hexToRgb('#2B7CD0')],
+  [0.750, hexToRgb('#4D9CE0')],
+  [0.875, hexToRgb('#7FBDED')],
+  [1.000, hexToRgb('#BDDBF7')],
+];
+
+const COLORMAP_LUTS: Record<ColormapName, Array<[number, RGB]>> = {
+  jet: JET_STOPS,
+  viridis: VIRIDIS_STOPS,
+  plasma: PLASMA_STOPS,
+  inferno: INFERNO_STOPS,
+  cividis: CIVIDIS_STOPS,
+  coolwarm: COOLWARM_STOPS,
+  bluescale: BLUESCALE_STOPS,
+};
+
+// ─── Public Colormap API ────────────────────────────────────────────────────
+export function colormap(value: number, min: number, max: number, name: ColormapName = 'jet'): string {
+  const t = max === min ? 0.5 : Math.max(0, Math.min(1, (value - min) / (max - min)));
+  const lut = COLORMAP_LUTS[name] || COLORMAP_LUTS.jet;
+  return rgbStr(sampleLUT(lut, t));
+}
+
+export function getColormapGradientStops(name: ColormapName = 'jet'): Array<[number, string]> {
+  const lut = COLORMAP_LUTS[name] || COLORMAP_LUTS.jet;
+  return lut.map(([t, c]) => [t, rgbStr(c)]);
+}
+
+export function jetColormap(value: number, min: number, max: number): string {
+  return colormap(value, min, max, 'jet');
 }

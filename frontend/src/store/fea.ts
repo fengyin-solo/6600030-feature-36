@@ -6,7 +6,10 @@ import {
   presetCantileverBeam,
   presetBridgeTruss,
   presetSimpleFrame,
-  jetColormap,
+  colormap,
+  getColormapGradientStops,
+  COLORMAP_METADATA,
+  type ColormapName,
 } from '../utils/fea-solver';
 
 export const useFEAStore = defineStore('fea', () => {
@@ -17,6 +20,8 @@ export const useFEAStore = defineStore('fea', () => {
   const deformationScale = ref(10);
   const selectedElement = ref<number | null>(null);
   const heatmapMode = ref<'stress' | 'strain' | 'force'>('stress');
+  const colormapName = ref<ColormapName>('jet');
+  const colormapMetadata = COLORMAP_METADATA;
 
   // ─── Actions ──────────────────────────────────────────────────────────────
   function loadPreset(name: string) {
@@ -52,6 +57,10 @@ export const useFEAStore = defineStore('fea', () => {
 
   function setHeatmapMode(mode: 'stress' | 'strain' | 'force') {
     heatmapMode.value = mode;
+  }
+
+  function setColormap(name: ColormapName) {
+    colormapName.value = name;
   }
 
   function addLoad(nodeId: number, fx: number, fy: number) {
@@ -104,10 +113,14 @@ export const useFEAStore = defineStore('fea', () => {
     for (let i = 0; i < model.value.elements.length; i++) {
       colors.set(
         model.value.elements[i].id,
-        jetColormap(values[i], min, max)
+        colormap(values[i], min, max, colormapName.value)
       );
     }
     return colors;
+  });
+
+  const legendGradientStops = computed(() => {
+    return getColormapGradientStops(colormapName.value);
   });
 
   return {
@@ -118,14 +131,18 @@ export const useFEAStore = defineStore('fea', () => {
     deformationScale,
     selectedElement,
     heatmapMode,
+    colormapName,
+    colormapMetadata,
     maxStress,
     maxDisplacement,
     elementColors,
+    legendGradientStops,
     loadPreset,
     solve,
     toggleDeformed,
     selectElement,
     setHeatmapMode,
+    setColormap,
     addLoad,
     toggleFixed,
   };

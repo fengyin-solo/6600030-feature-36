@@ -197,11 +197,9 @@ function draw() {
   const legendW = 15;
 
   const gradient = ctx.createLinearGradient(0, legendY, 0, legendY + legendH);
-  gradient.addColorStop(0, 'rgb(255,0,0)');
-  gradient.addColorStop(0.25, 'rgb(255,255,0)');
-  gradient.addColorStop(0.5, 'rgb(0,255,0)');
-  gradient.addColorStop(0.75, 'rgb(0,255,255)');
-  gradient.addColorStop(1, 'rgb(0,0,128)');
+  for (const [pos, color] of store.legendGradientStops) {
+    gradient.addColorStop(pos, color);
+  }
 
   ctx.fillStyle = gradient;
   ctx.fillRect(legendX, legendY, legendW, legendH);
@@ -342,7 +340,9 @@ watch(
     store.deformationScale,
     store.selectedElement,
     store.heatmapMode,
+    store.colormapName,
     store.elementColors,
+    store.legendGradientStops,
   ],
   () => nextTick(draw),
   { deep: true }
